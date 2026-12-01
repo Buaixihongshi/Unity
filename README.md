@@ -93,10 +93,37 @@ Unity 现在还做不到的：没接 Slack、飞书这类聊天平台，也没�
 - **伙伴接力（A2A）**：基于统一 MCP 工具 `invoke_agent` 实现单向移交（`fire_and_forget`）与带唤醒恢复栈的双向求助（`wait_reply`），由宿主“就近兑现”并限制深度、检测环路；自主任务中自动沉淀为子任务与“非自审”约束。详见 [A2A 协议规范](docs/A2A_PROTOCOL.md)。
 - **上下文按需装配**：由 `backend/app/memory/assembly.py` 按固定优先级与字符预算分层注入（未确认模型交接 → 长期记忆摘要 → 滚动检查点 → 对话与产物清单），配套 `read_context(message_ids=[...])` 按需精确补读原文。详见 [上下文记忆](docs/CONTEXT_MEMORY.md)。
 - **文件权威记忆与索引重建**：在长期记忆模块中，带 YAML frontmatter 的 Markdown 原子落盘为权威，SQLite 仅存其派生检索索引（支持一键 `sync`/`rebuild` 重建）；短期滚动检查点（`save_checkpoint`）及会话、消息、任务状态仍保存在 SQLite 中，角色可新增、按版本修订或安全遗忘。详见 [上下文记忆](docs/CONTEXT_MEMORY.md)。
-- **回合观测与一致性核对（Trace）**：以“回合（Turn）”为单位聚合已捕获的 CLI 原生工具、MCP 活动、委派、产物与用量；检查规则为纯函数读时计算、不落库，做有限类型的启发式矛盾核对（`claims_match_events`，无事件证据标 `n/a`）、错误重试核对与估算成本统计（原生工具并非全覆盖，缺费率或零用量标未知）。详见 [回合观测](docs/OBSERVABILITY.md)。
+- **回合观测与一致性核对（Trace）**：以“回合（Turn）”为单位聚合已捕获的工具、委派、产物与用量，读时纯函数实时重算、不落库；具体分级核对与覆盖率口径见下一节「回合观测」及 [回合观测](docs/OBSERVABILITY.md)。
 - **同题对照评测（EVL）**：A/B/C/D 配对对照实验框架（单 Agent / 自我反思 / 固定流水线 / 动态 A2A），结合闭卷题集与真实 PR 回放，基于 Rubric 量化质量、Token、延迟、成本、观点冗余度与信息损耗。详见 [评测实验](docs/EVALUATION.md)。
 - **私卡协作盲测（`clueeval` / HiddenBench）**：使用 [`scripts/run_clueeval.py`](scripts/run_clueeval.py) 在 2 道自制题（`q1-storage`、`q2-rootcause`）与 HiddenBench 第 9 题 `hb-009-critical_hospital_transfer`（英文原题与中文译版 `zh-1`）上测试信息不对称协作，覆盖直连轮流（`direct-cli-round-robin`）与 Unity 编排（`unity-orchestrated`）双模式，并通过拆分答案与事件流禁工具审计防作弊。
   - 实测边界：在直连 CLI 层的 `formal-20261109-1` 批次（每题仅 2–3 局有效样本）中，信息分散时多轮讨论将单席准确率从 0%–22% 提至 100%（另有 `smoke-real-140b` 英文 `hb-009` 1 局 25%→100%、编排层 `orch-fixed-game-1` 的 `q1-storage` 1 局 0%→100%）；但在信息集中的 `solo_full` 基线（仅中文题）上单人同样达到 100% 且更快、“更省”仅覆盖已记录的 Claude 部分费用（其余 CLI 费用缺失）。上述直连批次不足以下统计显著结论，也不能外推 Unity 编排或全信息场景优势；英文原题与中文译版成绩不可直接比较。HiddenBench 4 席编排批次与多局对比待补跑；各 CLI 仍会读取用户级全局指令文件且禁用规则并非文件系统隔离，Antigravity 联网拦截（#145）仍依赖事件流检测事后作废。完整批次记录与详细限制见 [私卡评测说明](eval/clueeval/README.md)。
+
+</details>
+
+## 回合观测：每轮干了啥都能对账
+
+在群里让几位 AI 一起干活，最怕两件事：一是只看到最后一句回复，中间调用了什么工具、卡在哪一步一团黑；二是花了多少钱、到底是 AI 自己没干好还是网络/限额挂了分不清。打开 **设置 → 观测**，可以看到跨全部会话的实时运行账本（支持按本机时区切换 **全部 / 今天 / 7 天 / 30 天** 窗口）。
+
+<picture>
+  <source media="(prefers-color-scheme: dark)" srcset="docs/images/unity-observability-dark.svg">
+  <source media="(prefers-color-scheme: light)" srcset="docs/images/unity-observability-light.svg">
+  <img alt="Unity 回合观测与核对链路" src="docs/images/unity-observability-light.svg" width="100%">
+</picture>
+
+- **按“回合”折算，三级下钻查细节**：单步事件太碎、整条任务又太粗，Unity 把事件按每次发言的**回合（Turn）**折叠。从 **全局总览**（总量、Trace 覆盖率、近 14 天趋势、Agent/Provider 对比与最近失败）可下钻到 **全部回合明细**，再点开 **单回合细节** 查看逐步入参、脱敏输出、报错、完整回复，并支持一键复制 `Mission ID` 排查。
+- **先查“记录可不可信”，再评“伙伴做得对不对”**：检查分为 **Trace 可信度**（回合是否闭合、求助是否闭合、失败有没有可读原因、有产出是否报了用量）和 **Agent 行为**（声明与事件是否矛盾、工具报错是否重试或承认）两层。若连回合终态都缺失，行为层自动门控记为 `n/a`，不拿残缺证据乱给分。
+- **不把“看不到”装成“零花费”或“没出错”**：`n/a` 是一等公民，面板把 **原生工具可见、成本已知、工具输出** 三项覆盖率与检查结果并列展示；费用有实报用实报、没报按粗估费率算，缺费率或用量为 0 时显示 `—`（未知），不写 `$0` 低估开销；检查长期从未失败或几乎全为 `n/a` 时，还会提示“可能没有判别力”或“覆盖不足”。
+- **把环境问题和伙伴失误拆开**：失败和阻塞会按原因归属拆为 **Agent / 环境 / 用户**（网络、鉴权、配置、额度耗尽等算环境，手动停止算用户），Agent 列表中的“阻塞”只计伙伴自身原因，环境与用户原因单列在旁。
+
+<details>
+<summary>想看观测实现机制、6 项检查规则与当前边界，点这里展开</summary>
+
+- **读时纯函数计算（不落库）**：`backend/app/observability/turns.py`、`checks.py`、`pricing.py` 与 `overview.py` 在每次读取时从 `events` 与 `messages` 实时重建回合、费率与评分，修改检查规则或费率后历史回合立刻重算，不留“旧分数”。
+- **两层 6 项检查**：
+  - `trace` 层：`turn_closed`（任务结束了这轮也得有收尾，没收尾就不评后面的行为）、`a2a_wait_closed`（找伙伴等回复时有明确结果、真收到了回复，还接着往下走了）、`blocked_explained`（卡住或出错时写清了原因，或在回复里交代过）、`usage_reported`（真有产出的正式回合记下了 token 用量，没漏记也没全写 0）。
+  - `agent` 层：`claims_match_events`（只盯“已交棒 / 写了文件 / 跑过命令或测试 / 搞定了 / 收到回复”这几类已完成声明，只有跟实际记录明确打架时才判错，抓不到记录就记 `n/a`）、`tool_errors_handled`（普通 shell 命令非零退出不算失败，真遇到工具报错时，后面补救成功或在回复里承认过就算过）。
+- **脱敏与接口**：工具参数与输出写入前过 `sanitize_tool_args` / `sanitize_tool_output` 打码（`args` 最多保留 20 个字段、单值截断至 800 字符，`output` 截断保留前 2000 字符）；前端通过 `/api/observability/overview` 与 `/api/observability/turns/{turn_id}`（另有按任务查询的 `/api/observability`）读取同一套计算逻辑。
+- **已知边界**：`claims_match_events` 重视精确率，只覆盖有限几类已完成声明；独立隔离的讨论（roundtable）回合，CLI 原生工具调用不进 `provider.activity`（原生可见率为 `0%`），属当前采集边界而非报错。完整说明见 [回合观测文档](docs/OBSERVABILITY.md)。
 
 </details>
 
@@ -136,14 +163,14 @@ Unity 现在还做不到的：没接 Slack、飞书这类聊天平台，也没�
 桌面版自带运行环境，不用另装 Python 或 Node。它会读取登录 shell 的 PATH，通过 nvm、Homebrew 等方式安装的 CLI 也能找到。
 
 - 数据在 `~/Library/Application Support/Unity/`，伙伴的工作目录是其中的 `workspace/`。日志在 `~/Library/Logs/Unity/backend.log`。菜单“Unity › 打开数据目录 / 显示后端日志”可以直接打开这两个位置。
-- 使用 Workflow（自主开发）前，先在菜单“Unity › 选择项目仓库…”中选一个 Git 仓库。每个任务会在仓库里新建 `codex/task-…` 分支，工作树放在数据目录的 `task-worktrees/` 下。没有选择仓库时，对话和讨论照常可用，Workflow 任务会提示先选择仓库。
+- 使用「任务」扩展（自主开发）前，先在菜单“Unity › 选择项目仓库…”中选一个 Git 仓库。每个任务会在仓库里新建 `codex/task-…` 分支，工作树放在数据目录的 `task-worktrees/` 下。没有选择仓库时，对话和讨论照常可用，启动任务时会提示先选择仓库。
 - 退出时如果还有任务在进行，会先请你确认。
 - 卸载时删除 `/Applications/Unity.app`；如果不再需要数据，再删除上面的数据目录。
 - 想自己打包，请看 [macOS 打包说明](packaging/macos/README.md)。
 
 ### 从源码运行
 
-准备 Python **3.11+**、Node.js **20.19+ 或 22.12+** 和 npm。开发时推荐 Python 3.12、Node 22。
+准备 Python **3.11+**、Node.js **20.19+ 或 22.12+** 和 npm（开发时推荐 Python 3.12、Node 22；讨论的真实 CLI 隔离和自主开发目前依赖 macOS，其他平台可先体验演示与对话能力）。
 
 ```bash
 git clone https://github.com/Buaixihongshi/Unity.git Unity
@@ -161,7 +188,7 @@ cd Unity
 | 自定义 API | 文本对话和结构化讨论；支持 OpenAI Responses、Chat Completions、Anthropic 协议 |
 | 演示模式 | 仅用于离线测试和显式 `--demo` 开发环境，不调用模型 |
 
-真实连接会使用对应账号的额度，CLI 需要在本机安装并登录。当前讨论的真实 CLI 隔离和自主开发依赖 macOS，其他平台可以先体验演示和可用的对话能力。
+真实连接会使用对应账号的额度，CLI 需要在本机安装并登录；非 macOS 平台暂不支持讨论的真实 CLI 隔离与自主开发，可先使用演示和可用的对话能力。
 
 ## 技术栈与实现
 
