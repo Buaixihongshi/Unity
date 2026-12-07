@@ -38,7 +38,7 @@ def build_router(settings: Settings, repository: Repository) -> APIRouter:
         runtime["draining"] = request.app.state.draining or request.app.state.drain_pending
         body = {
             "status": "ok",
-            "version": "1.2.0",
+            "version": "1.2.1",
             "database": "ready",
             "config": "ready",
             "fake_provider": "ready",

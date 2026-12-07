@@ -219,6 +219,17 @@ export function MissionComposer(props: {
     ? "重新发送"
     : props.submitLabel ?? (props.hasActiveMission ? "发送插话" : "发送");
 
+  const sendButton = (
+    <button
+      className="composer-send"
+      type="submit"
+      disabled={props.disabled || props.busy || waitingImages || props.submitDisabled || !hasContent || imageError}
+      title={imageError ? "请先移除或重试标红的图片" : undefined}
+    >
+      {waitingImages ? (props.images?.drafts.some(item => item.status === "uploading") ? "图片上传中…" : "发送中…") : submitLabel}
+    </button>
+  );
+
   return (
     <form className="mission-composer" onSubmit={submit}
       onPaste={event => {
@@ -347,16 +358,19 @@ export function MissionComposer(props: {
             </div>
           </div>
         )}
-        <button
-          className="composer-send"
-          type="submit"
-          disabled={props.disabled || props.busy || waitingImages || props.submitDisabled || !hasContent || imageError}
-          title={imageError ? "请先移除或重试标红的图片" : undefined}
-        >
-          {waitingImages ? (props.images?.drafts.some(item => item.status === "uploading") ? "图片上传中…" : "发送中…") : submitLabel}
-        </button>
       </div>
-      {props.images && <ImageDrafts images={props.images} disabled={props.disabled || props.busy || waitingImages} budgetFull={props.imageBudgetFull} />}
+      {props.images ? (
+        <ImageDrafts
+          images={props.images}
+          disabled={props.disabled || props.busy || waitingImages}
+          budgetFull={props.imageBudgetFull}
+          actions={sendButton}
+        />
+      ) : (
+        <div className="composer-toolbar">
+          <div className="composer-toolbar-end">{sendButton}</div>
+        </div>
+      )}
     </form>
   );
 }

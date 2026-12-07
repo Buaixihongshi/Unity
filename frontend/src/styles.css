@@ -1642,9 +1642,6 @@ summary:focus-visible {
 }
 
 .mission-composer .composer-send {
-  position: absolute;
-  bottom: 12px;
-  right: 12px;
   min-width: 110px;
   padding: 10px 20px;
   border: 2px solid var(--ink);
@@ -3710,10 +3707,7 @@ summary:focus-visible {
   }
 
   .mission-composer .composer-send {
-    position: static;
-    width: 100%;
-    min-height: 44px;
-    margin-top: 8px;
+    min-height: 40px;
   }
 
   .settings-button,
@@ -3754,9 +3748,9 @@ summary:focus-visible {
 .discussion-panels.composer-layout-compact .composer-input-wrapper { min-width:0; border-radius:inherit; }
 .discussion-panels.composer-layout-compact:focus-within { border-color:var(--sage-strong); box-shadow:0 0 0 1px var(--sage-strong); }
 .discussion-panels.composer-layout-compact .mission-composer > label { position:absolute; width:1px; height:1px; padding:0; overflow:hidden; clip-path:inset(50%); white-space:nowrap; }
-.discussion-panels.composer-layout-compact .mission-composer textarea { display:block; width:100%; min-height:116px; max-height:220px; padding:14px 16px 58px; border:0; border-radius:inherit; background:transparent; box-shadow:none; transform:none; font-size:.88rem; }
+.discussion-panels.composer-layout-compact .mission-composer textarea { display:block; width:100%; min-height:76px; max-height:220px; padding:14px 16px 8px; border:0; border-radius:inherit; background:transparent; box-shadow:none; transform:none; font-size:.88rem; }
 .discussion-panels.composer-layout-compact .mission-composer textarea:focus-visible { outline:none; }
-.discussion-panels.composer-layout-compact .mission-composer .composer-send { position:absolute; bottom:12px; right:12px; width:auto; min-width:64px; min-height:34px; max-width:calc(100% - 24px); margin:0; padding:7px 14px; border-width:1px; border-radius:5px; box-shadow:var(--hard-shadow-sm); }
+.discussion-panels.composer-layout-compact .mission-composer .composer-send { width:auto; min-width:64px; min-height:34px; max-width:100%; margin:0; padding:7px 14px; border-width:1px; border-radius:6px; box-shadow:var(--hard-shadow-sm); }
 .discussion-panels.composer-layout-compact .discussion-status { margin:0 12px 8px; }
 @media(max-width:640px) {
  .discussion-panels.composer-layout-compact { margin:0 10px 10px; }
