@@ -1,31 +1,83 @@
-import { useEffect, useRef, useState } from 'react';
+import { ImagePlus, Loader2, RotateCcw, X } from 'lucide-react';
+import { useEffect, useRef, useState, type ReactNode } from 'react';
 import type { Attachment } from '../types';
 import type { ImageAttachmentsController } from '../hooks/useImageAttachments';
 import './ImageAttachments.css';
 
-export function ImageDrafts({ images, disabled, budgetFull }: { images: ImageAttachmentsController; disabled?: boolean; budgetFull?: boolean }) {
+export function ImageDrafts({
+  images,
+  disabled,
+  budgetFull,
+  actions,
+}: {
+  images: ImageAttachmentsController;
+  disabled?: boolean;
+  budgetFull?: boolean;
+  actions?: ReactNode;
+}) {
   const input = useRef<HTMLInputElement>(null);
   const full = Boolean(images.limits && images.drafts.length >= images.limits.max_message_images);
+  const addDisabled = disabled || full || budgetFull || !images.limits;
+  const maxImages = images.limits?.max_message_images;
+
   return <div className="image-drafts">
-    <div className="image-draft-list">
-      {images.drafts.map(item => <div key={item.localId} className={`image-draft image-draft-${item.status}`}>
-        <img src={item.previewUrl} alt={item.file?.name ?? item.attachment?.display_name ?? '图片预览'} />
-        {item.status === 'uploading' && <span className="image-draft-status" role="status">上传中…</span>}
-        {item.error && <span className="image-draft-status" role="alert">{item.error}
-          {item.retryable && <button type="button" disabled={disabled} onClick={() => images.retry(item.localId)}>重试</button>}
-        </span>}
-        <button type="button" className="image-remove" aria-label={`移除图片 ${item.file?.name ?? item.attachment?.display_name ?? ''}`}
-          disabled={disabled} onClick={() => images.remove(item.localId)}>×</button>
-      </div>)}
-    </div>
+    {images.drafts.length > 0 && (
+      <div className="image-draft-list">
+        {images.drafts.map(item => <div key={item.localId} className={`image-draft image-draft-${item.status}`}>
+          <img src={item.previewUrl} alt={item.file?.name ?? item.attachment?.display_name ?? '图片预览'} />
+          {item.status === 'uploading' && (
+            <span className="image-draft-status" role="status">
+              <Loader2 size={14} className="image-draft-spinner" aria-hidden="true" />
+              <span>上传中…</span>
+            </span>
+          )}
+          {item.error && (
+            <span className="image-draft-status" role="alert">
+              <span className="image-draft-error-text">{item.error}</span>
+              {item.retryable && (
+                <button type="button" className="image-draft-retry" disabled={disabled} onClick={() => images.retry(item.localId)}>
+                  <RotateCcw size={11} aria-hidden="true" />
+                  <span>重试</span>
+                </button>
+              )}
+            </span>
+          )}
+          <button
+            type="button"
+            className="image-remove"
+            aria-label={`移除图片 ${item.file?.name ?? item.attachment?.display_name ?? ''}`}
+            disabled={disabled}
+            onClick={() => images.remove(item.localId)}
+          >
+            <X size={12} strokeWidth={2.4} aria-hidden="true" />
+          </button>
+        </div>)}
+      </div>
+    )}
     <input ref={input} type="file" multiple accept={images.limits?.mime_types.join(',') ?? 'image/png,image/jpeg,image/webp,image/gif'}
-      aria-label="选择图片文件" hidden disabled={disabled || full || budgetFull || !images.limits}
+      aria-label="选择图片文件" hidden disabled={addDisabled}
       onChange={event => { images.add(Array.from(event.target.files ?? [])); event.target.value = ''; }} />
-    <button type="button" className="image-add" disabled={disabled || full || budgetFull || !images.limits}
-      title={budgetFull ? '本任务的图片已达上限' : full ? '每条消息的图片已达上限' : '选择图片，也可以粘贴或拖入'}
-      onClick={() => input.current?.click()}>＋ 图片</button>
-    {budgetFull && <span className="image-hint">本任务的图片已达上限</span>}
-    {images.notice && <span className="image-hint" role="status">{images.notice}</span>}
+    <div className="composer-toolbar">
+      <div className="composer-toolbar-start">
+        <button
+          type="button"
+          className="image-add"
+          aria-label="添加图片"
+          disabled={addDisabled}
+          title={budgetFull ? '本任务的图片已达上限' : full ? '每条消息的图片已达上限' : '选择图片，也可以粘贴或拖入'}
+          onClick={() => input.current?.click()}
+        >
+          <ImagePlus size={15} strokeWidth={1.9} aria-hidden="true" />
+          <span>图片</span>
+          {maxImages && images.drafts.length > 0 ? (
+            <span className="image-count" aria-hidden="true">{images.drafts.length}/{maxImages}</span>
+          ) : null}
+        </button>
+        {budgetFull && <span className="image-hint">本任务的图片已达上限</span>}
+        {images.notice && <span className="image-hint image-hint-notice" role="status">{images.notice}</span>}
+      </div>
+      {actions ? <div className="composer-toolbar-end">{actions}</div> : null}
+    </div>
   </div>;
 }
 

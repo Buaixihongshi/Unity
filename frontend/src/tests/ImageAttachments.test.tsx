@@ -36,7 +36,7 @@ beforeEach(() => {
 describe('图片草稿和发送', () => {
   it('超限和不支持类型立即标红，不上传，保留文字并禁止发送', async () => {
     render(<Harness />);
-    await waitFor(() => expect(screen.getByText('＋ 图片')).toBeEnabled());
+    await waitFor(() => expect(screen.getByRole('button', { name: '添加图片' })).toBeEnabled());
     select([new File([new Uint8Array(limits.limit_bytes + 1)], 'large.png', { type: 'image/png' }),
       new File(['<svg/>'], 'vector.svg', { type: 'image/svg+xml' })]);
     expect(uploadAttachment).not.toHaveBeenCalled();
@@ -50,19 +50,23 @@ describe('图片草稿和发送', () => {
 
   it('一次六张只收前四张，明确显示未添加的数量', async () => {
     render(<Harness />);
-    await waitFor(() => expect(screen.getByText('＋ 图片')).toBeEnabled());
+    await waitFor(() => expect(screen.getByRole('button', { name: '添加图片' })).toBeEnabled());
     select(Array.from({ length: 6 }, (_, i) => png(`${i}.png`)));
     expect(screen.getByText(/已添加前 4 张，另有 2 张未添加/)).toBeInTheDocument();
     await waitFor(() => expect(uploadAttachment).toHaveBeenCalledTimes(4));
-    expect(screen.getByText('＋ 图片')).toBeDisabled();
+    expect(screen.getByRole('button', { name: '添加图片' })).toBeDisabled();
+    expect(screen.getByText('4/4')).toBeInTheDocument();
     expect(screen.getAllByRole('button', { name: /移除图片/ })).toHaveLength(4);
+    expect(screen.getByRole('button', { name: '添加图片' }).closest('.composer-toolbar')).toContainElement(
+      screen.getByRole('button', { name: '发送' }),
+    );
   });
 
   it('上传中点击发送，成功后自动携带附件提交并清空已发送草稿', async () => {
     const upload = deferred<Attachment>(); const onSend = vi.fn();
     vi.mocked(uploadAttachment).mockReturnValue(upload.promise);
     render(<Harness onSend={onSend} clearAfter />);
-    await waitFor(() => expect(screen.getByText('＋ 图片')).toBeEnabled());
+    await waitFor(() => expect(screen.getByRole('button', { name: '添加图片' })).toBeEnabled());
     select([png()]);
     fireEvent.click(screen.getByRole('button', { name: '发送' }));
     expect(screen.getByRole('button', { name: '图片上传中…' })).toBeDisabled();
@@ -103,7 +107,7 @@ describe('图片草稿和发送', () => {
     const upload = deferred<Attachment>(); const onSend = vi.fn();
     vi.mocked(uploadAttachment).mockReturnValueOnce(upload.promise);
     render(<Harness onSend={onSend} />);
-    await waitFor(() => expect(screen.getByText('＋ 图片')).toBeEnabled());
+    await waitFor(() => expect(screen.getByRole('button', { name: '添加图片' })).toBeEnabled());
     select([png()]);
     fireEvent.click(screen.getByRole('button', { name: '发送' }));
     await act(async () => upload.reject(new Error('网络断开')));
@@ -119,7 +123,7 @@ describe('图片草稿和发送', () => {
   it('发送被拒绝时不自行清空文字或已上传图片', async () => {
     const onSend = vi.fn(async () => false);
     render(<Harness onSend={onSend} />);
-    await waitFor(() => expect(screen.getByText('＋ 图片')).toBeEnabled());
+    await waitFor(() => expect(screen.getByRole('button', { name: '添加图片' })).toBeEnabled());
     select([png()]);
     await waitFor(() => expect(screen.queryByText('上传中…')).not.toBeInTheDocument());
     fireEvent.click(screen.getByRole('button', { name: '发送' }));
@@ -132,7 +136,7 @@ describe('图片草稿和发送', () => {
     const upload = deferred<Attachment>(); const onSend = vi.fn();
     vi.mocked(uploadAttachment).mockReturnValue(upload.promise);
     render(<Harness onSend={onSend} />);
-    await waitFor(() => expect(screen.getByText('＋ 图片')).toBeEnabled());
+    await waitFor(() => expect(screen.getByRole('button', { name: '添加图片' })).toBeEnabled());
     select([png()]);
     fireEvent.click(screen.getByRole('button', { name: '发送' }));
     fireEvent.click(screen.getByText('切换会话'));
@@ -143,7 +147,7 @@ describe('图片草稿和发送', () => {
   it('图片可以单独发送，粘贴和拖拽复用同一上传流程', async () => {
     const onSend = vi.fn();
     render(<Harness onSend={onSend} />);
-    await waitFor(() => expect(screen.getByText('＋ 图片')).toBeEnabled());
+    await waitFor(() => expect(screen.getByRole('button', { name: '添加图片' })).toBeEnabled());
     fireEvent.change(screen.getByLabelText('消息输入'), { target: { value: '' } });
     fireEvent.paste(screen.getByLabelText('消息输入'), { clipboardData: { files: [png()] } });
     fireEvent.drop(screen.getByLabelText('消息输入'), { dataTransfer: { files: [png('b.png')] } });

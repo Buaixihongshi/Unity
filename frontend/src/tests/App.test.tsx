@@ -644,7 +644,7 @@ describe("Unity app", () => {
     await userEvent.click(screen.getByRole("button", { name: "发送" }));
     await screen.findByRole("button", { name: "编辑上一条消息" });
     await userEvent.type(screen.getByLabelText("消息输入"), "看看这张图");
-    await waitFor(() => expect(screen.getByText("＋ 图片")).toBeEnabled());
+    await waitFor(() => expect(screen.getByRole("button", { name: "添加图片" })).toBeEnabled());
     fireEvent.change(screen.getByLabelText("选择图片文件"), { target: {
       files: [new File(["image"], "a.png", { type: "image/png" })],
     } });
