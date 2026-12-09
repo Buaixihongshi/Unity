@@ -88,8 +88,8 @@ def test_credentials_are_redacted_before_segment_and_turn_limits():
         recorder.MAX_TURN_CHARS = turn_limit
         if turn_limit == 32000:
             recorder.handle(StreamEvent(StreamEventType.THOUGHT, text='y'*16000, thought_id='first'))
-        # No word separator: the secret must still be recognized before trimming.
-        recorder.handle(StreamEvent(StreamEventType.THOUGHT, text='x'*15990 + 'sk-' + '1234567890abcdef', thought_id='s'))
+        # Keep a word boundary; redact the complete secret before trimming.
+        recorder.handle(StreamEvent(StreamEventType.THOUGHT, text='x'*15990 + ' sk-' + '1234567890abcdef', thought_id='s'))
         recorder.handle(StreamEvent(StreamEventType.THOUGHT, text='remaining-secret-suffix', thought_id='s'))
         recorder.flush()
         assert records
@@ -116,3 +116,21 @@ def test_detail_projects_only_latest_thought_without_raw_snapshots(repository, t
     detail = build_mission_detail(repository, temp_settings, 'm')
     assert [t['content'] for t in detail['thoughts']] == ['one two three']
     assert not any(e['event_type'] == 'provider.thought' for e in detail['events'])
+
+
+def test_sanitizer_preserves_branch_names_and_hyphenated_words():
+    from backend.app.orchestration.events import sanitize_tool_args, sanitize_tool_output
+    text = ('codex/task-ci-fast-fail codex/task-' + 'thought-stream-motion '
+            'work-directory is clean dark-mode-toggle disk-partition-table '
+            'fork-repository mark-completed spark-executor')
+    assert sanitize_tool_output(text) == text
+    assert sanitize_tool_args({'command': text}) == {'command': text}
+    records = []
+    recorder = ThoughtStreamRecorder(lambda k, p: records.append(p), turn_id='t', agent_id='a', provider_id='codex')
+    recorder.handle(StreamEvent(StreamEventType.THOUGHT, text=text, thought_id='s'))
+    recorder.flush()
+    assert records[-1]['content'] == text
+    for prefix in ['sk', 'pk', 'rk']:
+        secret = prefix + '-' + '1234567890abcdef'
+        for boundary in ['', ' ', '=', '"']:
+            assert sanitize_tool_output(boundary + secret) == boundary + '***'
