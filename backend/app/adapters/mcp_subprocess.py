@@ -83,6 +83,7 @@ _MEANINGFUL_TURN_EVENT_TYPES = {
 _MEANINGFUL_STREAM_EVENT_TYPES = {
     StreamEventType.SESSION_STARTED,
     StreamEventType.PARTIAL_TEXT,
+    StreamEventType.THOUGHT,
     StreamEventType.TOOL_ATTEMPT,
 }
 
@@ -359,6 +360,12 @@ class MCPSubprocessAdapter(CLIAdapter):
                 on_session=record.session,
             )
 
+            from backend.app.adapters.thought_stream import ThoughtStreamRecorder
+            thought_stream = ThoughtStreamRecorder(
+                lambda kind, payload: repository.add_event(mission_id, kind, payload),
+                turn_id=turn_id, agent_id=agent_id, provider_id=provider_id,
+            )
+
             def _drain_stdout() -> None:
                 if proc.stdout is None:
                     return
@@ -382,6 +389,7 @@ class MCPSubprocessAdapter(CLIAdapter):
                             self.live_progress.append_text(mission_id, turn_id, ev.text)
                         if ev.type is StreamEventType.SESSION_STARTED and ev.session_id:
                             captured_session_id[0] = ev.session_id
+                        thought_stream.handle(ev)
                         native.handle(ev)
                         if ev.type is StreamEventType.ERROR:
                             stream_ended_with_error[0] = True
@@ -391,6 +399,9 @@ class MCPSubprocessAdapter(CLIAdapter):
                             last_usage[0] = ev.usage
                 except Exception:
                     pass
+
+                finally:
+                    thought_stream.flush()
 
             def _drain_stderr() -> None:
                 if proc.stderr is None:

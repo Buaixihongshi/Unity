@@ -42,6 +42,14 @@ describe("formatTurnIdentity", () => {
 });
 
 describe("buildTurnViews", () => {
+  it("filters provider thought snapshots from legacy event status cards", () => {
+    const events: ThreadEvent[] = ["one", "one two"].map((content, index) => ({
+      id: index + 1, mission_id: "m", event_type: "provider.thought", role: "system",
+      content, turn_id: "t", created_at: "2026-04-25T00:00:00Z",
+    }));
+    expect(buildTurnViews(events)).toEqual([]);
+  });
+
   it("marks system events as status with turnIndex 0", () => {
     const events: ThreadEvent[] = [
       {

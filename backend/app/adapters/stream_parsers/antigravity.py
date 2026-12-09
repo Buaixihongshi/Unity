@@ -1,4 +1,4 @@
-"""Antigravity stream-json activity, without model reasoning or tool output."""
+"""Antigravity stream-json activity and explicit public thought snapshots."""
 import json
 from pathlib import PurePath
 import re
@@ -69,6 +69,14 @@ class AntigravityStreamParser:
         if event.get("event") != "step_update":
             return None
         step = event.get("step_update")
+        if isinstance(step, dict) and step.get("step_type") == "agent_response":
+            # `thinking` is an explicit snapshot; text_delta is reply text, not thought.
+            # Do not infer thought from ordinary response text or usage counters.
+            text, index = step.get("thinking"), step.get("step_index")
+            if isinstance(text, str) and text and type(index) is int:
+                return StreamEvent(StreamEventType.THOUGHT, text=text,
+                                   thought_id=f"{self._session}:{index}", thought_snapshot=True)
+            return None
         if not isinstance(step, dict) or step.get("step_type") != "tool":
             return None
         index, state, name = step.get("step_index"), step.get("state"), step.get("tool_name")

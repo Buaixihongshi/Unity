@@ -643,8 +643,9 @@ def _derive_usage_summary(db_events: list) -> dict:
 def _derive_thoughts(db_events) -> list[dict[str, object]]:
     """Derive agent.thought records from agent.thought events."""
     thoughts = []
+    segments = {}
     for event in db_events:
-        if event.event_type != "agent.thought":
+        if event.event_type not in {"agent.thought", "provider.thought"}:
             continue
         payload = event.payload
         created_at = _iso_utc(event.created_at)
@@ -659,6 +660,14 @@ def _derive_thoughts(db_events) -> list[dict[str, object]]:
             "tags": payload.get("tags", []),
             "created_at": created_at,
         }
+        if event.event_type == "provider.thought":
+            key = (payload.get("turn_id"), payload.get("segment_id"))
+            if not all(key):
+                continue
+            if key in segments:
+                segments[key]["content"] = record["content"]
+                continue
+            segments[key] = record
         thoughts.append(record)
     return thoughts
 
@@ -675,8 +684,9 @@ def build_mission_detail(repo: Repository, settings: Settings, mission_id: str) 
     serialized_events = []
 
     for index, event in enumerate(db_events):
-        if event.event_type == 'discussion.v2.state':
-            continue  # Internal leases contain capability tokens, never expose them.
+        if event.event_type in {'discussion.v2.state', 'provider.thought'}:
+            # Leases are private; thought snapshots have a merged projection.
+            continue
         if event.event_type in ("message", "interrupt"):
             message = messages_by_event.get(event.id)
             if message is not None:

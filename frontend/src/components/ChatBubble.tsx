@@ -116,7 +116,7 @@ export function ChatBubble({ turn, onEdit }: { turn: TurnView; onEdit?: () => vo
           </span>
           {turn.metadata.image_degraded && <span className="image-degraded" title={turn.metadata.image_degraded}>未看到图片</span>}
         </div>
-        {!discussionResult && <ThoughtBlock thoughts={turn.thoughts} toolCalls={turn.toolCalls} />}
+        {!discussionResult && <ThoughtBlock thoughts={turn.thoughts} toolCalls={turn.toolCalls} streaming={isStreaming} replying={!!displayContent} />}
         {displayContent && <MessageMarkdown content={displayContent} streaming={!turn.content} />}
         {turn.metadata.discussion_pending_decision && <p className="discussion-result-note">其中的取舍仍待你决定。</p>}
         {turn.metadata.discussion_revision_reviewed === false && <p className="discussion-result-note">此稿已按复核意见修订，修订部分未再次独立复核。</p>}

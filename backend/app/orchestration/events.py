@@ -175,19 +175,20 @@ _SECRET_VALUE = re.compile(
     r"|\b(?:sk|pk|rk)-[A-Za-z0-9_-]{8,}"
     r"|\bgh[pousr]_[A-Za-z0-9]{16,}"
     r"|\bAKIA[0-9A-Z]{16}\b"
-    r"|\b(token|api[_-]?key|secret|password|passwd)\s*=\s*[^\s&\"']+)"
+    r"|[\"']?\b((?:context|access|refresh)[_-]?token|authorization|token|api[_-]?key|secret|password|passwd)"
+    r"[\"']?\s*[:=]\s*(?:\"[^\"]*(?:\"|$)|'[^']*(?:'|$)|(?:Bearer\s+)?[^\s&\"',;}]+))"
 )
 SECRET_KEY = re.compile(r"(authorization|apikey|token|secret|password|passwd|cookie|"
                         r"credential|privatekey|accesskey|x-api-key|bearer)", re.IGNORECASE)
 ARGS_MAX_CHARS = 800
 
 
-def sanitize_tool_output(output: str) -> str:
+def sanitize_tool_output(output: str, *, max_chars: int = TOOL_OUTPUT_MAX_CHARS) -> str:
     """Mask key-shaped strings, then trim. The trace is for reading, not dumping."""
     text = _SECRET_VALUE.sub(lambda m: m.group(1) + "=***" if m.group(1) else "***", output or "")
-    if len(text) <= TOOL_OUTPUT_MAX_CHARS:
+    if len(text) <= max_chars:
         return text
-    return text[: TOOL_OUTPUT_MAX_CHARS - 1] + "…"
+    return text[: max_chars - 1] + "…"
 
 
 def sanitize_tool_args(args: Optional[dict]) -> Optional[dict]:

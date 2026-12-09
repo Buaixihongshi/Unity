@@ -394,6 +394,7 @@ export interface UsageSummary {
 }
 
 export interface ThoughtEntry {
+  id?: number | string;
   content: string;
   kind?: string;
   tags?: string[];

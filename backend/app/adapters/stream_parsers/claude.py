@@ -39,6 +39,8 @@ def _tool_summary(tool_name: str, raw_json: str) -> Optional[str]:
 
 class ClaudeStreamParser:
     def __init__(self):
+        self._message_sequence = 0
+        self._thought_blocks: dict[int, str] = {}
         self._publish_block_index: Optional[int] = None
         self._publish_args = ""
         self._published_content = ""
@@ -121,8 +123,18 @@ class ClaudeStreamParser:
         if not isinstance(inner, dict):
             return None
         inner_type = inner.get("type")
+        if inner_type == "message_start":
+            self._message_sequence += 1
+            self._thought_blocks.clear()
+            return None
         if inner_type == "content_block_start":
             block = inner.get("content_block")
+            index = inner.get("index")
+            if isinstance(block, dict) and block.get("type") == "thinking" and isinstance(index, int):
+                identity = f"claude:{self._message_sequence}:{index}"
+                self._thought_blocks[index] = identity
+                text = block.get("thinking")
+                return StreamEvent(StreamEventType.THOUGHT, text=text, thought_id=identity) if isinstance(text, str) and text else None
             if not isinstance(block, dict) or block.get("type") != "tool_use":
                 return None
             tool_name = block.get("name")
@@ -175,6 +187,12 @@ class ClaudeStreamParser:
             return None
         delta = inner.get("delta")
         if not isinstance(delta, dict):
+            return None
+        if delta.get("type") == "thinking_delta":
+            text = delta.get("thinking")
+            identity = self._thought_blocks.get(inner.get("index"))
+            if identity and isinstance(text, str) and text:
+                return StreamEvent(StreamEventType.THOUGHT, text=text, thought_id=identity)
             return None
         if delta.get("type") == "text_delta":
             text = delta.get("text")
