@@ -95,7 +95,8 @@ export function ThoughtBlock({
   const [away, setAway] = useState(false);
   const [scrolled, setScrolled] = useState(false);
   const visible = preference !== "hidden" && (thoughts.length > 0 || toolCalls.length > 0);
-  const [entered, setEntered] = useState(false);
+  // Existing history is visible on its first frame; animate live arrivals only.
+  const [entered, setEntered] = useState(() => visible && !streaming);
   useLayoutEffect(() => {
     const frame = requestAnimationFrame(() => setEntered(visible));
     return () => cancelAnimationFrame(frame);
@@ -154,7 +155,7 @@ export function ThoughtBlock({
           <Chevron expanded={open} />
           <BrainIcon />
           <span className="thought-label">{live ? "正在思考" : "思考过程"}</span>
-          <span className="thought-count">· {thoughts.length} 条</span>
+          {thoughts.length > 0 && <span className="thought-count">· {thoughts.length} 条</span>}
           <span className={`thought-preview${open ? " is-hidden" : ""}`}>{preview}</span>
         </button>
         {hasTools && !live && (
@@ -188,14 +189,6 @@ export function ThoughtBlock({
                   className="thought-item"
                   key={`thought-${thought.id ?? thought.createdAt}`}
                 >
-                  {thought.kind ? (
-                    <span className="thought-kind">{thought.kind}</span>
-                  ) : (
-                    <span
-                      className="thought-kind thought-kind-empty"
-                      aria-hidden="true"
-                    />
-                  )}
                   <span className="thought-content">{thought.content}</span>
                 </li>
               );

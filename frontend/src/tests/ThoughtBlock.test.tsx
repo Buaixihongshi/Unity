@@ -1,10 +1,48 @@
-import { fireEvent, render, screen, within } from "@testing-library/react";
-import { beforeEach, describe, expect, it } from "vitest";
+import { act, fireEvent, render, screen, within } from "@testing-library/react";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { ThoughtBlock } from "../components/ThoughtBlock";
 import { ThoughtPreferenceControl } from "../lib/thoughtPreference";
 
 describe("ThoughtBlock", () => {
   beforeEach(() => localStorage.setItem("unity.thought-view", "auto"));
+
+  afterEach(() => vi.unstubAllGlobals());
+
+  it("shows existing history immediately on every mount without waiting for a frame", () => {
+    vi.stubGlobal("requestAnimationFrame", vi.fn(() => 1));
+    vi.stubGlobal("cancelAnimationFrame", vi.fn());
+    const thought = { content: "existing history", createdAt: "now" };
+    const { container, rerender } = render(<ThoughtBlock key="first" thoughts={[thought]} />);
+    expect(container.querySelector(".thought-presence")).toHaveClass("is-present");
+    rerender(<ThoughtBlock key="second" thoughts={[thought]} />);
+    expect(container.querySelector(".thought-presence")).toHaveClass("is-present");
+  });
+
+  it("animates live mounts and empty-to-content arrivals while preserving the row", () => {
+    let nextFrame: FrameRequestCallback = () => {};
+    vi.stubGlobal("requestAnimationFrame", vi.fn((callback: FrameRequestCallback) => { nextFrame = callback; return 1; }));
+    vi.stubGlobal("cancelAnimationFrame", vi.fn());
+    const thought = { id: 1, content: "new thought", createdAt: "now" };
+    const { container, rerender } = render(<ThoughtBlock thoughts={[thought]} streaming />);
+    expect(container.querySelector(".thought-presence")).not.toHaveClass("is-present");
+    const row = container.querySelector(".thought-item");
+    act(() => nextFrame(0));
+    expect(container.querySelector(".thought-presence")).toHaveClass("is-present");
+    expect(container.querySelector(".thought-item")).toBe(row);
+    rerender(<ThoughtBlock key="empty" />);
+    act(() => nextFrame(1));
+    rerender(<ThoughtBlock key="empty" thoughts={[thought]} />);
+    expect(container.querySelector(".thought-presence")).not.toHaveClass("is-present");
+    act(() => nextFrame(2));
+    expect(container.querySelector(".thought-presence")).toHaveClass("is-present");
+  });
+
+  it("omits a zero thought count for tool-only rounds", () => {
+    render(<ThoughtBlock toolCalls={[{ toolName: "read_context", createdAt: "now", eventType: "tool.call" }]} />);
+    expect(screen.getByRole("button", { name: "展开思考过程" })).not.toHaveTextContent("0 条");
+    fireEvent.click(screen.getByRole("button", { name: "含工具 · 1" }));
+    expect(screen.getByText("read_context")).toBeInTheDocument();
+  });
 
   it("applies changed preferences to manually opened blocks and restores hidden blocks", () => {
     const thought = { id: 1, content: "text", createdAt: "now" };
@@ -106,7 +144,8 @@ describe("ThoughtBlock", () => {
 
     const toggle = screen.getByRole("button", { name: "折叠思考过程" });
     expect(toggle).toHaveAttribute("aria-expanded", "true");
-    expect(screen.getByText("plan")).toBeInTheDocument();
+    expect(screen.queryByText("plan")).toBeNull();
+    expect(screen.getAllByRole("listitem")[0]).toHaveTextContent(/^\*\*不渲染 markdown\*\*$/);
     expect(screen.getByText("**不渲染 markdown**")).toBeInTheDocument();
     expect(within(screen.getByRole("list")).getByText("无 kind")).toBeInTheDocument();
   });
