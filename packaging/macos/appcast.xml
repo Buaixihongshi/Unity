@@ -3,14 +3,14 @@
   <channel>
     <title>Unity updates</title>
     <item>
-      <title>Unity 1.2.1</title>
-      <link>https://github.com/Buaixihongshi/Unity/releases/tag/v1.2.1</link>
-      <sparkle:version>106</sparkle:version>
-      <sparkle:shortVersionString>1.2.1</sparkle:shortVersionString>
+      <title>Unity 1.2.2</title>
+      <link>https://github.com/Buaixihongshi/Unity/releases/tag/v1.2.2</link>
+      <sparkle:version>111</sparkle:version>
+      <sparkle:shortVersionString>1.2.2</sparkle:shortVersionString>
       <sparkle:minimumSystemVersion>12.0.0</sparkle:minimumSystemVersion>
       <sparkle:hardwareRequirements>arm64</sparkle:hardwareRequirements>
-      <enclosure url="https://github.com/Buaixihongshi/Unity/releases/download/v1.2.1/Unity-1.2.1-arm64.dmg"
-        sparkle:edSignature="10dc7WDN8BvAi4UyVALVyqzruxGPMlr60oQxVyvowkHyEha/CykQyk0K/7s1ix/LuA8Ou+9eKLcBVv53fAMeBA==" length="37872110" type="application/octet-stream" />
+      <enclosure url="https://github.com/Buaixihongshi/Unity/releases/download/v1.2.2/Unity-1.2.2-arm64.dmg"
+        sparkle:edSignature="sLcicbs0pPT14HCx86njZtyupN3nz8TcjHBAPH08A1weWaLOAuHhi4kOZibt0hfs1Zz4ej7JOaF7Ajiyv11WBg==" length="37897947" type="application/octet-stream" />
     </item>
   </channel>
 </rss>
