@@ -1,6 +1,7 @@
-import { useMemo, useState } from "react";
+import { useId, useLayoutEffect, useMemo, useRef, useState } from "react";
 import type { ThoughtEntry } from "../lib/missionView";
 import type { TurnToolCall } from "../types";
+import { useThoughtPreference } from "../lib/thoughtPreference";
 import { phaseLabel } from "./NativeActivity";
 
 function Chevron({ expanded }: { expanded: boolean }) {
@@ -71,11 +72,47 @@ function summarizeToolInput(input?: Record<string, unknown>): string | undefined
 export function ThoughtBlock({
   thoughts = [],
   toolCalls = [],
+  streaming = false,
+  replying = false,
 }: {
   thoughts?: ThoughtEntry[];
   toolCalls?: TurnToolCall[];
+  streaming?: boolean;
+  replying?: boolean;
 }) {
-  const [open, setOpen] = useState(false);
+  const preference = useThoughtPreference();
+  const [manualOpen, setManualOpen] = useState<boolean | null>(null);
+  useLayoutEffect(() => {
+    setManualOpen(null);
+  }, [preference]);
+  const live = streaming && !replying;
+  const open = manualOpen ?? (preference === "auto" && live);
+  const setOpen = (value: boolean | ((previous: boolean) => boolean)) =>
+    setManualOpen(typeof value === "function" ? value(open) : value);
+  const bodyId = useId();
+  const scrollRef = useRef<HTMLUListElement>(null);
+  const stick = useRef(true);
+  const [away, setAway] = useState(false);
+  const [scrolled, setScrolled] = useState(false);
+  const visible = preference !== "hidden" && (thoughts.length > 0 || toolCalls.length > 0);
+  const [entered, setEntered] = useState(false);
+  useLayoutEffect(() => {
+    const frame = requestAnimationFrame(() => setEntered(visible));
+    return () => cancelAnimationFrame(frame);
+  }, [visible]);
+  const updateScroll = () => {
+    const el = scrollRef.current;
+    if (!el) return;
+    stick.current = el.scrollHeight - el.clientHeight - el.scrollTop <= 24;
+    setAway(!stick.current);
+    setScrolled(el.scrollTop > 6);
+  };
+  useLayoutEffect(() => {
+    const el = scrollRef.current;
+    if (!el || !open) return;
+    if (stick.current) el.scrollTop = el.scrollHeight;
+    setScrolled(el.scrollTop > 6);
+  }, [thoughts, toolCalls, open, live]);
   const [includeTools, setIncludeTools] = useState(false);
 
   const hasTools = toolCalls.length > 0;
@@ -86,40 +123,41 @@ export function ThoughtBlock({
       entry,
       createdAt: entry.createdAt,
     }));
-    if (includeTools) {
+    if (includeTools || live) {
       for (const tool of toolCalls) {
         items.push({ kind: "tool", entry: tool, createdAt: tool.createdAt });
       }
     }
     items.sort((a, b) => a.createdAt.localeCompare(b.createdAt));
     return items;
-  }, [thoughts, toolCalls, includeTools]);
+  }, [thoughts, toolCalls, includeTools, live]);
 
-  const firstContent = thoughts[0]?.content ?? "";
+  const firstContent = thoughts.at(-1)?.content ?? "";
   const preview =
     firstContent.length > PREVIEW_LEN
-      ? `${firstContent.slice(0, PREVIEW_LEN)}…`
+      ? `…${firstContent.slice(-PREVIEW_LEN)}`
       : firstContent;
 
   return (
-    <div className="thought-block">
+    <div className={`thought-presence${visible && entered ? " is-present" : ""}`} aria-hidden={!visible} {...(!visible ? { inert: "" } : {})}>
+      <div className="thought-presence-inner">
+      <div className={`thought-block${live ? " is-live" : ""}`}>
       <div className="thought-toggle-row">
         <button
           type="button"
           className="thought-toggle"
           aria-expanded={open}
+          aria-controls={bodyId}
           aria-label={open ? "折叠思考过程" : "展开思考过程"}
           onClick={() => setOpen((value) => !value)}
         >
           <Chevron expanded={open} />
           <BrainIcon />
-          <span className="thought-label">思考过程</span>
+          <span className="thought-label">{live ? "正在思考" : "思考过程"}</span>
           <span className="thought-count">· {thoughts.length} 条</span>
-          {!open && preview && (
-            <span className="thought-preview">{preview}</span>
-          )}
+          <span className={`thought-preview${open ? " is-hidden" : ""}`}>{preview}</span>
         </button>
-        {hasTools && (
+        {hasTools && !live && (
           <button
             type="button"
             className={`thought-tools-toggle${includeTools ? " is-on" : ""}`}
@@ -134,18 +172,21 @@ export function ThoughtBlock({
           </button>
         )}
       </div>
-      {open && (
-        <ul className="thought-list">
+      <div id={bodyId} className={`thought-collapse${open ? " is-open" : ""}`} aria-hidden={!open} {...(!open ? { inert: "" } : {})}>
+        <div className="thought-collapse-inner">
+        <div className="thought-body-wrap">
+        <div className={`thought-fade-top${scrolled ? " is-visible" : ""}`} />
+        <ul className="thought-list" ref={scrollRef} onScroll={updateScroll} tabIndex={open ? 0 : -1} aria-label="思考与工具记录">
           {thoughts.length === 0 && (
             <li className="thought-item">本轮未记录思考摘要。</li>
           )}
-          {mergedItems.map((item, index) => {
+          {mergedItems.map((item) => {
             if (item.kind === "thought") {
               const thought = item.entry;
               return (
                 <li
                   className="thought-item"
-                  key={`thought-${thought.createdAt}-${index}`}
+                  key={`thought-${thought.id ?? thought.createdAt}`}
                 >
                   {thought.kind ? (
                     <span className="thought-kind">{thought.kind}</span>
@@ -165,14 +206,12 @@ export function ThoughtBlock({
               return (
                 <li
                   className="thought-item thought-item-tool"
-                  key={`tool-${tool.createdAt}-${index}`}
+                  key={`tool-${tool.activityId ?? tool.createdAt}-${tool.toolName}`}
                 >
                   <span className="thought-kind thought-kind-tool">tool</span>
                   <span className="thought-content">
                     <code className="thought-tool-name">{tool.summary ?? tool.toolName}</code>
-                    {tool.phase !== "completed" && (
-                      <span className="thought-tool-summary"> {phaseLabel(tool, false)}</span>
-                    )}
+                    <span className={`thought-tool-summary thought-phase-${tool.phase ?? "started"}`}> {phaseLabel(tool, streaming)}</span>
                   </span>
                 </li>
               );
@@ -181,7 +220,7 @@ export function ThoughtBlock({
             return (
               <li
                 className="thought-item thought-item-tool"
-                key={`tool-${tool.createdAt}-${index}`}
+                key={`tool-${tool.activityId ?? tool.createdAt}-${tool.toolName}`}
               >
                 <span className="thought-kind thought-kind-tool">tool</span>
                 <span className="thought-content">
@@ -197,7 +236,16 @@ export function ThoughtBlock({
             );
           })}
         </ul>
-      )}
+        <button type="button" className={`thought-jump-bottom${away && open ? " is-visible" : ""}`} tabIndex={away && open ? 0 : -1} aria-hidden={!away || !open} onClick={() => {
+          const el = scrollRef.current;
+          if (el) el.scrollTop = el.scrollHeight;
+          updateScroll();
+        }}>↓ 回到最新</button>
+        </div>
+        </div>
+      </div>
+      </div>
+      </div>
     </div>
   );
 }

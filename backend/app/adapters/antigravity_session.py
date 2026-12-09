@@ -359,6 +359,11 @@ class AntigravitySessionPool:
         self._retire(victims, 'capacity_evicted')
         # The turn budget starts once the worker is ours; queueing has its own limit.
         progress = ToolResultDeadline(adapter.timeout, check_interval=adapter.progress_check_interval)
+        from backend.app.adapters.thought_stream import ThoughtStreamRecorder
+        thought_stream = ThoughtStreamRecorder(
+            lambda kind, payload: repo.add_event(mission_id, kind, payload),
+            turn_id=turn_id, agent_id=agent_id, provider_id=provider_id,
+        )
         worker = None
         token = None
         initializing = False
@@ -467,9 +472,11 @@ class AntigravitySessionPool:
                     })
                     return TurnOutcome(TurnStatus.COMPLETED, 'via MCP; persistent Antigravity', session_id=worker.session_id)
                 parsed = parser.parse(json.dumps(event))
+                if parsed:
+                    thought_stream.handle(parsed)
                 if parsed and is_tool_return(parsed):
                     progress.record_result(('native', parsed.activity_id) if parsed.activity_id else None)
-                if parsed and parsed.type in {StreamEventType.SESSION_STARTED, StreamEventType.TOOL_ATTEMPT}:
+                if parsed and parsed.type in {StreamEventType.SESSION_STARTED, StreamEventType.TOOL_ATTEMPT, StreamEventType.THOUGHT}:
                     last_activity = time.monotonic()
                 if parsed and parsed.tool_name and parsed.tool_name != 'call_mcp_tool':
                     summary = parsed.tool_summary
@@ -522,6 +529,7 @@ class AntigravitySessionPool:
                                'Antigravity 执行中断，已保留消息与活动记录；请核对工作区后继续，未自动重放操作。' + ' ' + str(exc),
                                failure_code=timeout_code if isinstance(exc, TimeoutError) else None)
         finally:
+            thought_stream.flush()
             if image_temp is not None:
                 image_temp.cleanup()
             adapter.live_progress.clear(mission_id, turn_id)

@@ -1,12 +1,67 @@
-import { fireEvent, render, screen } from "@testing-library/react";
-import { describe, expect, it } from "vitest";
+import { fireEvent, render, screen, within } from "@testing-library/react";
+import { beforeEach, describe, expect, it } from "vitest";
 import { ThoughtBlock } from "../components/ThoughtBlock";
+import { ThoughtPreferenceControl } from "../lib/thoughtPreference";
 
 describe("ThoughtBlock", () => {
-  it("keeps the disclosure visible and explains missing summaries", () => {
-    render(<ThoughtBlock thoughts={[]} toolCalls={[]} />);
+  beforeEach(() => localStorage.setItem("unity.thought-view", "auto"));
+
+  it("applies changed preferences to manually opened blocks and restores hidden blocks", () => {
+    const thought = { id: 1, content: "text", createdAt: "now" };
+    const { container } = render(<><ThoughtPreferenceControl /><ThoughtBlock thoughts={[thought]} streaming /></>);
+    const row = container.querySelector(".thought-item");
+    fireEvent.click(screen.getByRole("button", { name: "折叠思考过程" }));
     fireEvent.click(screen.getByRole("button", { name: "展开思考过程" }));
-    expect(screen.getByText("本轮未记录思考摘要。")).toBeInTheDocument();
+    fireEvent.change(screen.getByLabelText("思考流显示"), { target: { value: "collapsed" } });
+    expect(screen.getByRole("button", { name: "展开思考过程" })).toHaveAttribute("aria-expanded", "false");
+    fireEvent.change(screen.getByLabelText("思考流显示"), { target: { value: "hidden" } });
+    expect(screen.queryByRole("button", { name: /思考过程/ })).toBeNull();
+    expect(container.querySelector(".thought-presence")).toHaveAttribute("inert");
+    fireEvent.change(screen.getByLabelText("思考流显示"), { target: { value: "auto" } });
+    expect(screen.getByRole("button", { name: "折叠思考过程" })).toHaveAttribute("aria-expanded", "true");
+    expect(container.querySelector(".thought-item")).toBe(row);
+  });
+
+  it("auto opens for thinking, keeps text nodes during updates and folds for reply", () => {
+    const thought = { id: 1, content: "first", createdAt: "2026-04-25T00:00:00Z" };
+    const { rerender, container } = render(<ThoughtBlock thoughts={[thought]} streaming />);
+    expect(screen.getByRole("button", { name: "折叠思考过程" })).toHaveAttribute("aria-expanded", "true");
+    const row = container.querySelector(".thought-item");
+    rerender(<ThoughtBlock thoughts={[{ ...thought, content: "first second" }]} streaming />);
+    expect(container.querySelector(".thought-item")).toBe(row);
+    rerender(<ThoughtBlock thoughts={[thought]} streaming replying />);
+    expect(screen.getByRole("button", { name: "展开思考过程" })).toHaveAttribute("aria-expanded", "false");
+    expect(container.querySelector(".thought-item")).toBe(row);
+  });
+
+  it("preserves manual choice through reply and allows rapid reversals", () => {
+    const props = { thoughts: [{ content: "text", createdAt: "now" }], streaming: true };
+    const { rerender, container } = render(<ThoughtBlock {...props} />);
+    const row = container.querySelector(".thought-item");
+    for (let i = 0; i < 5; i++) fireEvent.click(screen.getByRole("button", { name: /思考过程/ }));
+    expect(screen.getByRole("button", { name: "展开思考过程" })).toHaveAttribute("aria-expanded", "false");
+    fireEvent.click(screen.getByRole("button", { name: "展开思考过程" }));
+    rerender(<ThoughtBlock {...props} replying />);
+    expect(screen.getByRole("button", { name: "折叠思考过程" })).toHaveAttribute("aria-expanded", "true");
+    expect(container.querySelector(".thought-item")).toBe(row);
+  });
+
+  it("does not steal scroll after the user goes up, and can jump to latest", () => {
+    const thought = { content: "text", createdAt: "now" };
+    const { rerender } = render(<ThoughtBlock thoughts={[thought]} streaming />);
+    const list = screen.getByRole("list");
+    Object.defineProperties(list, { scrollHeight: { value: 1000, configurable: true }, clientHeight: { value: 132, configurable: true } });
+    list.scrollTop = 100;
+    fireEvent.scroll(list);
+    rerender(<ThoughtBlock thoughts={[{ ...thought, content: "text plus" }]} streaming />);
+    expect(list.scrollTop).toBe(100);
+    fireEvent.click(screen.getByRole("button", { name: "↓ 回到最新" }));
+    expect(list.scrollTop).toBe(1000);
+  });
+
+  it("does not expose an empty disclosure", () => {
+    render(<ThoughtBlock thoughts={[]} toolCalls={[]} />);
+    expect(screen.queryByRole("button", { name: "展开思考过程" })).toBeNull();
   });
 
   it("defaults to collapsed and shows the thought count + preview", () => {
@@ -27,7 +82,7 @@ describe("ThoughtBlock", () => {
     expect(toggle).toHaveTextContent("思考过程");
     expect(toggle).toHaveTextContent("· 1 条");
     expect(toggle).toHaveTextContent("先判断");
-    expect(screen.queryByText("reasoning")).not.toBeInTheDocument();
+    expect(screen.getByRole("button", { name: "展开思考过程" })).toHaveAttribute("aria-expanded", "false");
   });
 
   it("toggles expanded state and renders plain thought entries", () => {
@@ -53,7 +108,7 @@ describe("ThoughtBlock", () => {
     expect(toggle).toHaveAttribute("aria-expanded", "true");
     expect(screen.getByText("plan")).toBeInTheDocument();
     expect(screen.getByText("**不渲染 markdown**")).toBeInTheDocument();
-    expect(screen.getByText("无 kind")).toBeInTheDocument();
+    expect(within(screen.getByRole("list")).getByText("无 kind")).toBeInTheDocument();
   });
 
   it("hides the 含工具 toggle when no tool calls are present", () => {

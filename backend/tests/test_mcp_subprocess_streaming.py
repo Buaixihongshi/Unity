@@ -14,6 +14,40 @@ from backend.app.mcp.tools import MCPTools
 from backend.app.orchestration.live_progress import LiveProgressRegistry
 
 
+@pytest.mark.parametrize("hard_timeout", [0.7, 5])
+def test_thoughts_renew_idle_lease_without_extending_work_deadline(
+    repository, temp_settings, seeded_mission, tmp_path, hard_timeout,
+):
+    from backend.app.domain.models import TurnStatus
+
+    script = tmp_path / "thinking_cli.py"
+    records = [
+        {"type": "message_start"},
+        {"type": "content_block_start", "index": 0,
+         "content_block": {"type": "thinking", "thinking": ""}},
+    ]
+    script.write_text(
+        "import json,time,os,runpy\n"
+        + "\n".join(f"print({json.dumps({'type': 'stream_event', 'event': record})!r},flush=True)" for record in records)
+        + "\nfor i in range(8):\n"
+        + " print(json.dumps({'type':'stream_event','event':{'type':'content_block_delta','index':0,'delta':{'type':'thinking_delta','thinking':'public thought '}}}),flush=True)\n"
+        + " time.sleep(0.15)\n"
+        + "os.environ['YIREN_FAKE_MCP_MODE']='publish'\n"
+        + f"runpy.run_path({str(Path(__file__).with_name('_fake_mcp_cli.py'))!r},run_name='__main__')\n"
+    )
+    adapter = MCPSubprocessAdapter(sys.executable, [str(script)],
+        db_path=temp_settings.database_path, artifact_root=temp_settings.artifact_root,
+        timeout=hard_timeout, idle_timeout=0.5, progress_check_interval=0.1)
+    outcome = adapter.run_turn(seeded_mission.id, "baobao", "t_thinking", "claude", "test",
+                               MCPTools(repository, temp_settings.artifact_root))
+    assert outcome.status == (TurnStatus.COMPLETED if hard_timeout == 5 else TurnStatus.BLOCKED)
+    if hard_timeout != 5:
+        assert outcome.failure_code == "hard_timeout"
+    events = repository.list_events_after(seeded_mission.id, 0)
+    assert any(e.event_type == "provider.thought" for e in events)
+    assert not any(e.event_type == "turn.deadline_extended" for e in events)
+
+
 def test_real_tool_returns_extend_a_running_subprocess_past_its_original_deadline(repository, temp_settings, seeded_mission, tmp_path):
     from backend.app.domain.models import TurnStatus
     fake_mcp = Path(__file__).with_name('_fake_mcp_cli.py')

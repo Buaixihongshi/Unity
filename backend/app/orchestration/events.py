@@ -182,12 +182,12 @@ SECRET_KEY = re.compile(r"(authorization|apikey|token|secret|password|passwd|coo
 ARGS_MAX_CHARS = 800
 
 
-def sanitize_tool_output(output: str) -> str:
+def sanitize_tool_output(output: str, *, max_chars: int = TOOL_OUTPUT_MAX_CHARS) -> str:
     """Mask key-shaped strings, then trim. The trace is for reading, not dumping."""
     text = _SECRET_VALUE.sub(lambda m: m.group(1) + "=***" if m.group(1) else "***", output or "")
-    if len(text) <= TOOL_OUTPUT_MAX_CHARS:
+    if len(text) <= max_chars:
         return text
-    return text[: TOOL_OUTPUT_MAX_CHARS - 1] + "…"
+    return text[: max_chars - 1] + "…"
 
 
 def sanitize_tool_args(args: Optional[dict]) -> Optional[dict]:

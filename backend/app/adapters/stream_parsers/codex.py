@@ -101,6 +101,12 @@ def parse(line: str) -> Optional[StreamEvent]:
         if not isinstance(item, dict):
             return None
         item_type = item.get("type")
+        if item_type == "reasoning" and etype == "item.completed":
+            # Only the public CLI summary; encrypted/private payloads are ignored.
+            text, identity = item.get("text"), item.get("id")
+            if isinstance(text, str) and text and isinstance(identity, str) and identity:
+                return StreamEvent(StreamEventType.THOUGHT, text=text, thought_id=identity, thought_snapshot=True)
+            return None
         if item_type == "agent_message" and etype == "item.completed":
             text = item.get("text")
             if isinstance(text, str) and text:

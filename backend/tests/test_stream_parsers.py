@@ -78,10 +78,13 @@ def test_codex_item_completed_agent_message_emits_partial_text():
     assert ev.text == "摸鱼是一门艺术"
 
 
-def test_codex_item_completed_non_agent_message_returns_none():
+def test_codex_public_reasoning_is_separate_from_reply():
     # other item types (e.g. reasoning, tool calls) are ignored by partial text
     line = '{"type":"item.completed","item":{"id":"i_1","type":"reasoning","text":"thinking..."}}'
-    assert parse_stream_line("codex", line) is None
+    event = parse_stream_line("codex", line)
+    assert event.type is StreamEventType.THOUGHT
+    assert event.thought_id == "i_1"
+    assert event.thought_snapshot
 
 
 def test_codex_tool_item_emits_tool_attempt():

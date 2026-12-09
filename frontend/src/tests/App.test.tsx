@@ -242,8 +242,8 @@ describe("Unity app", () => {
     const toggles = screen.getAllByRole("button", { name: "展开思考过程" });
     expect(toggles).toHaveLength(2);
     for (const toggle of toggles) expect(toggle).toHaveTextContent("· 1 条");
-    expect(screen.getByText("摘要1")).toBeInTheDocument();
-    expect(screen.getByText("摘要2")).toBeInTheDocument();
+    expect(screen.getAllByText("摘要1").length).toBeGreaterThan(0);
+    expect(screen.getAllByText("摘要2").length).toBeGreaterThan(0);
     expect(screen.getAllByRole("button", { name: "含工具 · 1" })).toHaveLength(2);
   });
 

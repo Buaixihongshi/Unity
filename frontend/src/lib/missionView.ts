@@ -101,7 +101,7 @@ export interface BuildTurnViewsOptions {
   livePartial?: Record<string, string>;
   turns?: TurnRecord[];
   usageByTurn?: { turn_id: string; input_tokens: number; cached_input_tokens: number; output_tokens: number; reasoning_output_tokens: number; total_cost_usd: number | null; duration_ms: number; cache_creation_input_tokens: number }[];
-  thoughts?: { turn_id: string; content: string; kind?: string; tags?: string[]; created_at: string }[];
+  thoughts?: { id?: number | string; turn_id: string; content: string; kind?: string; tags?: string[]; created_at: string }[];
   toolEvents?: ToolEventRecord[];
 }
 
@@ -303,6 +303,7 @@ function buildThoughtsByTurn(
 
   for (const record of records) {
     add(record.turn_id, {
+      id: record.id,
       content: record.content,
       kind: record.kind,
       tags: record.tags,

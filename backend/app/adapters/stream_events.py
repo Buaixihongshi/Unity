@@ -6,6 +6,7 @@ from typing import Dict, Optional
 class StreamEventType(str, Enum):
     SESSION_STARTED = "session_started"
     PARTIAL_TEXT = "partial_text"
+    THOUGHT = "thought"
     TOOL_ATTEMPT = "tool_attempt"
     FINISHED = "finished"
     ERROR = "error"
@@ -29,6 +30,8 @@ class UsageRecord:
 class StreamEvent:
     type: StreamEventType
     text: Optional[str] = None
+    thought_id: Optional[str] = None
+    thought_snapshot: bool = False
     session_id: Optional[str] = None
     tool_name: Optional[str] = None
     activity_id: Optional[str] = None

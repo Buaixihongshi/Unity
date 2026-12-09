@@ -1,3 +1,4 @@
+import { ThoughtPreferenceControl } from "../lib/thoughtPreference";
 import { PersonaPortrait } from "./PersonaPortrait";
 import { Fragment, useState, useMemo, useEffect } from "react";
 import {
@@ -1854,6 +1855,7 @@ export function SettingsModal({
                   aria-labelledby="settings-runtime-title"
                 >
                   <h3 id="settings-runtime-title">运行参数</h3>
+                  <ThoughtPreferenceControl />
                   <p className="settings-section-hint">
                     控制任务轮次、Agent 接力预算与执行窗口。每 5
                     分钟检查一次工具返回，有新结果就续一个执行窗口。保存后对新任务生效。
