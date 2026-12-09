@@ -268,7 +268,7 @@ export function formatAgentName(agentId: string): string {
 }
 
 function isThoughtEvent(event: ThreadEvent): boolean {
-  return event.event_type === "thought" || event.event_type === "agent.thought";
+  return event.event_type === "thought" || event.event_type === "agent.thought" || event.event_type === "provider.thought";
 }
 
 function getStringArray(value: unknown): string[] | undefined {

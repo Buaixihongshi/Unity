@@ -79,3 +79,40 @@ def test_antigravity_explicit_thinking_is_snapshot_not_response_delta():
     assert thought.thought_snapshot
     assert event('one two').thought_id == thought.thought_id
     assert event(None) is None
+
+
+def test_credentials_are_redacted_before_segment_and_turn_limits():
+    for turn_limit in [64000, 16000, 32000]:
+        records = []
+        recorder = ThoughtStreamRecorder(lambda k, p: records.append(p), turn_id='t', agent_id='a', provider_id='codex')
+        recorder.MAX_TURN_CHARS = turn_limit
+        if turn_limit == 32000:
+            recorder.handle(StreamEvent(StreamEventType.THOUGHT, text='y'*16000, thought_id='first'))
+        # No word separator: the secret must still be recognized before trimming.
+        recorder.handle(StreamEvent(StreamEventType.THOUGHT, text='x'*15990 + 'sk-1234567890abcdef', thought_id='s'))
+        recorder.handle(StreamEvent(StreamEventType.THOUGHT, text='remaining-secret-suffix', thought_id='s'))
+        recorder.flush()
+        assert records
+        assert all('sk-' not in p['content'] and 'remaining-secret' not in p['content'] for p in records)
+        assert sum(map(len, recorder.segments.values())) <= turn_limit
+
+
+def test_credential_assignment_shapes_and_trimming():
+    from backend.app.orchestration.events import sanitize_tool_output
+    for key in ['context_token', 'access-token', 'refresh_token', 'authorization', 'token', 'api_key', 'password']:
+        for source in [f'{key}=private-value', f'{key}="private-value"', f"{key}='private-value'",
+                       f'{{"{key}": "private-value"}}', f"{{'{key}': 'private-value'}}"]:
+            assert 'private-value' not in sanitize_tool_output(source)
+            assert 'private' not in sanitize_tool_output(source, max_chars=12)
+    assert 'private-value' not in sanitize_tool_output('authorization: Bearer private-value')
+
+
+def test_detail_projects_only_latest_thought_without_raw_snapshots(repository, temp_settings):
+    from backend.app.domain.models import Mission
+    from backend.app.api.mission_detail import build_mission_detail
+    repository.create_mission(Mission(id='m', title='test', goal='test'))
+    for content in ['one', 'one two', 'one two three']:
+        repository.add_event('m', 'provider.thought', {'turn_id': 't', 'segment_id': 's', 'content': content})
+    detail = build_mission_detail(repository, temp_settings, 'm')
+    assert [t['content'] for t in detail['thoughts']] == ['one two three']
+    assert not any(e['event_type'] == 'provider.thought' for e in detail['events'])

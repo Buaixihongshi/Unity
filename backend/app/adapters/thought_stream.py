@@ -19,6 +19,7 @@ class ThoughtStreamRecorder:
         self.attempt = uuid4().hex
         self.segments = {}
         self.sent = {}
+        self.saturated = set()
         self.last_flush = 0.0
 
     def handle(self, event):
@@ -30,10 +31,21 @@ class ThoughtStreamRecorder:
         key = event.thought_id
         if key not in self.segments and len(self.segments) >= self.MAX_SEGMENTS:
             return
+        if key in self.saturated and not event.thought_snapshot:
+            return
         previous = self.segments.get(key, '')
         available = max(0, self.MAX_TURN_CHARS - sum(map(len, self.segments.values())) + len(previous))
         text = event.text if event.thought_snapshot else previous + event.text
-        self.segments[key] = text[:min(self.MAX_SEGMENT_CHARS, available)]
+        limit = min(self.MAX_SEGMENT_CHARS, available)
+        if len(text) > limit:
+            # Sanitize the complete input before cutting through a credential.
+            # Freeze overflowing delta streams so discarded secret suffixes cannot
+            # be appended later as apparently harmless text. Snapshots can replace.
+            text = sanitize_tool_output(text, max_chars=limit) if limit else ''
+            self.saturated.add(key)
+        else:
+            self.saturated.discard(key)
+        self.segments[key] = text
         if time.monotonic() - self.last_flush >= self.INTERVAL:
             self.flush()
 

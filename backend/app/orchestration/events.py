@@ -172,10 +172,11 @@ def _pop_pending_call(key, call_id: Optional[str]) -> tuple[Optional[str], Optio
 # by our own code, but `output` is tool-produced text and can echo anything.
 _SECRET_VALUE = re.compile(
     r"(?i)(?:Bearer\s+[A-Za-z0-9._~+/=-]{8,}"
-    r"|\b(?:sk|pk|rk)-[A-Za-z0-9_-]{8,}"
+    r"|(?:sk|pk|rk)-[A-Za-z0-9_-]{8,}"
     r"|\bgh[pousr]_[A-Za-z0-9]{16,}"
     r"|\bAKIA[0-9A-Z]{16}\b"
-    r"|\b(token|api[_-]?key|secret|password|passwd)\s*=\s*[^\s&\"']+)"
+    r"|[\"']?\b((?:context|access|refresh)[_-]?token|authorization|token|api[_-]?key|secret|password|passwd)"
+    r"[\"']?\s*[:=]\s*(?:\"[^\"]*(?:\"|$)|'[^']*(?:'|$)|(?:Bearer\s+)?[^\s&\"',;}]+))"
 )
 SECRET_KEY = re.compile(r"(authorization|apikey|token|secret|password|passwd|cookie|"
                         r"credential|privatekey|accesskey|x-api-key|bearer)", re.IGNORECASE)

@@ -529,11 +529,21 @@ class AntigravitySessionPool:
                                'Antigravity 执行中断，已保留消息与活动记录；请核对工作区后继续，未自动重放操作。' + ' ' + str(exc),
                                failure_code=timeout_code if isinstance(exc, TimeoutError) else None)
         finally:
-            thought_stream.flush()
-            if image_temp is not None:
-                image_temp.cleanup()
-            adapter.live_progress.clear(mission_id, turn_id)
-            self._release(key)
+            try:
+                thought_stream.flush()
+            except Exception:
+                # Projection failure must not retain a worker slot. Do not log
+                # exception text: storage errors may include thought content.
+                logging.getLogger(__name__).warning('Failed to flush thought projection')
+            finally:
+                try:
+                    if image_temp is not None:
+                        image_temp.cleanup()
+                finally:
+                    try:
+                        adapter.live_progress.clear(mission_id, turn_id)
+                    finally:
+                        self._release(key)
 
     def _forget(self, key):
         with self.lock:

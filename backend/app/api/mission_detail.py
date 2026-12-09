@@ -684,8 +684,9 @@ def build_mission_detail(repo: Repository, settings: Settings, mission_id: str) 
     serialized_events = []
 
     for index, event in enumerate(db_events):
-        if event.event_type == 'discussion.v2.state':
-            continue  # Internal leases contain capability tokens, never expose them.
+        if event.event_type in {'discussion.v2.state', 'provider.thought'}:
+            # Leases are private; thought snapshots have a merged projection.
+            continue
         if event.event_type in ("message", "interrupt"):
             message = messages_by_event.get(event.id)
             if message is not None:

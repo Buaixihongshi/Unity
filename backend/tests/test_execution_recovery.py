@@ -430,3 +430,32 @@ def test_stop_while_waiting_for_an_older_build(pool, repository, temp_settings, 
     assert outcome.status == TurnStatus.BLOCKED and outcome.failure_code == 'stopped'
     assert not (tmp_path/'calls.jsonl').exists()
     assert not pool.workers
+
+
+@pytest.mark.parametrize('mode', ['normal', 'crash_before'])
+def test_thought_flush_failure_does_not_leak_worker_slot(pool, repository, temp_settings, tmp_path, monkeypatch, caplog, mode):
+    from backend.app.adapters.thought_stream import ThoughtStreamRecorder
+    original_flush = ThoughtStreamRecorder.flush
+    original_add = repository.add_event
+    def fail_projection(mid, kind, payload, **kwargs):
+        if kind == 'provider.thought':
+            raise RuntimeError('private-storage-error')
+        return original_add(mid, kind, payload, **kwargs)
+    def pending_flush(self):
+        self.segments['pending'] = 'public text'
+        return original_flush(self)
+    monkeypatch.setattr(repository, 'add_event', fail_projection)
+    monkeypatch.setattr(ThoughtStreamRecorder, 'flush', pending_flush)
+    # Fail the final projection write, after the actual worker outcome.
+    monkeypatch.setattr(ThoughtStreamRecorder, 'handle', lambda self, event: None)
+    cli = adapter(temp_settings, tmp_path, mode)
+    outcome = run(pool, cli, repository, temp_settings)
+    assert outcome.status == (TurnStatus.COMPLETED if mode == 'normal' else TurnStatus.BLOCKED)
+    assert all(not slot.locked() for slot in pool.slots.values())
+    assert not list(tmp_path.rglob('images-*'))
+    assert cli.live_progress.snapshot_for_mission('m1') == {}
+    assert 'Failed to flush thought projection' in caplog.text
+    assert 'private-storage-error' not in caplog.text
+    monkeypatch.setattr(ThoughtStreamRecorder, 'flush', original_flush)
+    monkeypatch.setattr(repository, 'add_event', original_add)
+    assert run(pool, adapter(temp_settings, tmp_path), repository, temp_settings, mid='m2', turn='t2').status == TurnStatus.COMPLETED
