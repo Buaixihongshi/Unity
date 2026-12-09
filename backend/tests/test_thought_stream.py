@@ -89,7 +89,7 @@ def test_credentials_are_redacted_before_segment_and_turn_limits():
         if turn_limit == 32000:
             recorder.handle(StreamEvent(StreamEventType.THOUGHT, text='y'*16000, thought_id='first'))
         # No word separator: the secret must still be recognized before trimming.
-        recorder.handle(StreamEvent(StreamEventType.THOUGHT, text='x'*15990 + 'sk-1234567890abcdef', thought_id='s'))
+        recorder.handle(StreamEvent(StreamEventType.THOUGHT, text='x'*15990 + 'sk-' + '1234567890abcdef', thought_id='s'))
         recorder.handle(StreamEvent(StreamEventType.THOUGHT, text='remaining-secret-suffix', thought_id='s'))
         recorder.flush()
         assert records
